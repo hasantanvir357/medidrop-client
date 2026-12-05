@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="dropGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <path d="M32 4C32 4 10 29.5 10 42.5C10 54.65 19.85 62 32 62C44.15 62 54 54.65 54 42.5C54 29.5 32 4 32 4Z" fill="url(#dropGrad)" />
+  <rect x="28.5" y="29" width="7" height="21" rx="2" fill="#ffffff" />
+  <rect x="21.5" y="36" width="21" height="7" rx="2" fill="#ffffff" />
+</svg>
