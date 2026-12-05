@@ -20,7 +20,7 @@ export default function Navbar() {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // আপাতত টেস্ট করার জন্য ডেমো ইউজার স্টেট (পরে আসল JWT/Context থেকে আসবে)
+  // ডেমো ইউজার স্টেট (পরে আসল JWT/Auth থেকে আসবে)
   const [user, setUser] = useState<{ name: string; role: string } | null>(null);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -41,7 +41,7 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* 1. Brand Logo */}
         <Link href="/" className="flex items-center gap-2.5 shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 text-white font-bold shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-linear-to-br from-sky-500 to-emerald-500 text-white font-bold shadow-sm">
             +
           </div>
           <span className="text-xl font-bold tracking-tight text-slate-900">
@@ -86,19 +86,19 @@ export default function Navbar() {
         {/* 4. Auth Dropdown (Logged Out vs Logged In) */}
         <div className="hidden md:flex items-center gap-2">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger>
               {user ? (
-                <Button variant="outline" className="border-sky-200 bg-sky-50/60 text-slate-800 hover:bg-sky-100 gap-2">
+                <span className="inline-flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50/60 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-sky-100">
                   <UserCircle className="h-4 w-4 text-sky-600" />
                   <span>{user.name}</span>
                   <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-                </Button>
+                </span>
               ) : (
-                <Button className="bg-sky-600 hover:bg-sky-700 text-white gap-2">
+                <span className="inline-flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700">
                   <User className="h-4 w-4" />
                   <span>Sign In</span>
                   <ChevronDown className="h-3.5 w-3.5" />
-                </Button>
+                </span>
               )}
             </DropdownMenuTrigger>
 
@@ -107,17 +107,19 @@ export default function Navbar() {
                 <>
                   <DropdownMenuLabel className="text-xs text-slate-500">Signed in as {user.role}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link href="/dashboard/profile" className="cursor-pointer flex items-center gap-2">
-                      <UserCircle className="h-4 w-4 text-sky-600" />
-                      <span>Profile</span>
-                    </Link>
+                  <DropdownMenuItem
+                    onClick={() => router.push('/dashboard/profile')}
+                    className="cursor-pointer flex items-center gap-2"
+                  >
+                    <UserCircle className="h-4 w-4 text-sky-600" />
+                    <span>Profile</span>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/dashboard" className="cursor-pointer flex items-center gap-2">
-                      <LayoutDashboard className="h-4 w-4 text-emerald-600" />
-                      <span>Dashboard</span>
-                    </Link>
+                  <DropdownMenuItem
+                    onClick={() => router.push('/dashboard')}
+                    className="cursor-pointer flex items-center gap-2"
+                  >
+                    <LayoutDashboard className="h-4 w-4 text-emerald-600" />
+                    <span>Dashboard</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -130,17 +132,19 @@ export default function Navbar() {
                 </>
               ) : (
                 <>
-                  <DropdownMenuItem asChild>
-                    <Link href="/login" className="cursor-pointer flex items-center gap-2">
-                      <LogIn className="h-4 w-4 text-sky-600" />
-                      <span>Sign In</span>
-                    </Link>
+                  <DropdownMenuItem
+                    onClick={() => router.push('/login')}
+                    className="cursor-pointer flex items-center gap-2"
+                  >
+                    <LogIn className="h-4 w-4 text-sky-600" />
+                    <span>Sign In</span>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/register" className="cursor-pointer flex items-center gap-2">
-                      <UserPlus className="h-4 w-4 text-emerald-600" />
-                      <span>Sign Up</span>
-                    </Link>
+                  <DropdownMenuItem
+                    onClick={() => router.push('/register')}
+                    className="cursor-pointer flex items-center gap-2"
+                  >
+                    <UserPlus className="h-4 w-4 text-emerald-600" />
+                    <span>Sign Up</span>
                   </DropdownMenuItem>
                 </>
               )}
@@ -212,15 +216,24 @@ export default function Navbar() {
               </>
             ) : (
               <div className="flex gap-2">
-                <Button asChild className="flex-1 bg-sky-600 hover:bg-sky-700">
-                  <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
-                    Sign In
-                  </Link>
+                <Button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    router.push('/login');
+                  }}
+                  className="flex-1 bg-sky-600 hover:bg-sky-700"
+                >
+                  Sign In
                 </Button>
-                <Button asChild variant="outline" className="flex-1 border-sky-200">
-                  <Link href="/register" onClick={() => setMobileMenuOpen(false)}>
-                    Sign Up
-                  </Link>
+                <Button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    router.push('/register');
+                  }}
+                  variant="outline"
+                  className="flex-1 border-sky-200"
+                >
+                  Sign Up
                 </Button>
               </div>
             )}
