@@ -1,6 +1,36 @@
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
-export async function apiRequest(endpoint: string, method: string = 'GET', body?: unknown, token?: string) {
+/**
+ * Reads the response body safely.
+ * APIs sometimes answer with HTML or an empty body on errors, and calling
+ * `res.json()` on those would throw a confusing JSON parse error.
+ */
+async function readBody(res: Response): Promise<unknown> {
+  const contentType = res.headers.get('content-type') || '';
+
+  if (!contentType.includes('application/json')) {
+    return null;
+  }
+
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sends a JSON request to the MediDrop API and returns the parsed data.
+ *
+ * @example
+ * const medicines = await apiRequest<Medicine[]>('/medicines');
+ */
+export async function apiRequest<T = unknown>(
+  endpoint: string,
+  method: string = 'GET',
+  body?: unknown,
+  token?: string
+): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -15,11 +45,15 @@ export async function apiRequest(endpoint: string, method: string = 'GET', body?
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  const data = await res.json();
+  const data = await readBody(res);
 
   if (!res.ok) {
-    throw new Error(data.message || 'Something went wrong');
+    const message =
+      data && typeof data === 'object' && 'message' in data && typeof data.message === 'string'
+        ? data.message
+        : `Request failed with status ${res.status}`;
+    throw new Error(message);
   }
 
-  return data;
+  return data as T;
 }
