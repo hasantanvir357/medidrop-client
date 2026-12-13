@@ -58,7 +58,7 @@ export default function CartDrawer({
   const subtotal = items.reduce((sum, item) => sum + item.medicine.price * item.quantity, 0);
 
   return (
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="Shopping cart">
+    <div className="fixed inset-0 z-60" role="dialog" aria-modal="true" aria-label="Shopping cart">
       <div
         aria-hidden="true"
         onClick={onClose}
