@@ -190,9 +190,7 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
       if (existing) {
         const nextQuantity = Math.min(existing.quantity + 1, medicine.stock);
         if (nextQuantity === existing.quantity) return prev;
-        return prev.map((item) =>
-          item.medicine._id === medicine._id ? { ...item, quantity: nextQuantity } : item
-        );
+        return prev.map((item) => (item.medicine._id === medicine._id ? { ...item, quantity: nextQuantity } : item));
       }
       return [...prev, { medicine, quantity: 1 }];
     });
@@ -212,9 +210,7 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
   const handleDecreaseQuantity = (medicineId: string) => {
     setCartItems((prev) =>
       prev.map((item) =>
-        item.medicine._id === medicineId
-          ? { ...item, quantity: Math.max(1, item.quantity - 1) }
-          : item
+        item.medicine._id === medicineId ? { ...item, quantity: Math.max(1, item.quantity - 1) } : item
       )
     );
   };
@@ -285,11 +281,11 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
       {/* Full-bleed pharmacy backdrop: soft sky→mint gradient + dot grid */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-sky-100 via-white to-emerald-50/70"
+        className="pointer-events-none fixed inset-0 -z-10 bg-linear-to-b from-sky-100 via-white to-emerald-50/70"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(circle_at_1px_1px,rgba(15,118,110,0.13)_1px,transparent_0)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(circle_at_1px_1px,rgba(15,118,110,0.13)_1px,transparent_0)] bg-size-[22px_22px] mask-[linear-gradient(to_bottom,black,transparent)]"
       />
       {/* Header */}
       <div className="mb-8 flex flex-col gap-2">
