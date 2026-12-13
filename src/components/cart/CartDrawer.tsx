@@ -8,8 +8,6 @@ import {
   cartLineCount,
   cartTotal,
   cartUnits,
-  decreaseItem,
-  increaseItem,
   itemLabel,
   itemTotal,
   maxQuantity,

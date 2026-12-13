@@ -9,6 +9,7 @@ import { requireLoginWithToast } from '@/lib/authGuard';
 import CartDrawer from '@/components/cart/CartDrawer';
 import SearchSuggestions from '@/components/medicines/SearchSuggestions';
 import { buildMedicineSuggestions } from '@/lib/medicineSearch';
+import { type Medicine } from '@/lib/medicines';
 import {
   addMedicineToCart,
   canSellStrip,
@@ -27,23 +28,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-
-interface Medicine {
-  _id: string;
-  name: string;
-  genericName: string;
-  category: string;
-  severityLevel?: 'Low' | 'Medium' | 'High' | string;
-  manufacturer: string;
-  dosageForm?: string;
-  strength?: string;
-  price: number;
-  stock: number;
-  /** Pieces per strip; falls back to 10 when the backend omits it. */
-  unitsPerStrip?: number;
-  requiresPrescription?: boolean;
-  description?: string;
-}
 
 interface MedicinesResponse {
   medicines?: Medicine[];
@@ -153,6 +137,15 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
+
+  // Mirrors `?search=` into the input (navbar / suggestion navigation) without
+  // remounting, so the cart and active filters survive a new search. Done
+  // during render — the sanctioned alternative to a setState effect.
+  const [prevSearchParam, setPrevSearchParam] = useState(initialSearch);
+  if (initialSearch !== prevSearchParam) {
+    setPrevSearchParam(initialSearch);
+    setSearchTerm(initialSearch);
+  }
 
   const fetchMedicines = useCallback(async () => {
     setLoading(true);
@@ -644,8 +637,8 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
 
                   <p className="text-[11px] leading-relaxed text-slate-500">
                     {mode === 'strip'
-                      ? `1 Strip = ${ups} pcs · ordering deducts stripCount × ${ups} pcs from stock`
-                      : 'Sold by the piece (1, 2, 3 … pcs) · exact pcs deducted from stock'}
+                      ? `1 Strip = ${ups} pcs · each strip takes ${ups} pcs out of stock`
+                      : 'Sold per piece — the exact pcs are taken out of stock'}
                   </p>
 
                   <Button
@@ -681,7 +674,7 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
 function MedicinesContent() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get('search') || '';
-  return <MedicinesCatalogInner key={initialSearch} initialSearch={initialSearch} />;
+  return <MedicinesCatalogInner initialSearch={initialSearch} />;
 }
 
 export default function MedicinesPage() {

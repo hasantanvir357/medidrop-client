@@ -50,7 +50,11 @@ function TrackingCard() {
 /** First section of the landing page: headline, CTAs and trust highlights. */
 export default function Hero() {
   return (
-    <section className="relative overflow-hidden bg-linear-to-b from-sky-50 via-white to-white">
+    <section className="relative overflow-hidden bg-linear-to-b from-sky-50 via-white to-emerald-50/60">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 page-backdrop-dots"
+      />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-32 right-0 h-96 w-96 rounded-full bg-emerald-200/40 blur-3xl"

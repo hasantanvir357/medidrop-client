@@ -12,6 +12,8 @@ export type Medicine = {
   strength?: string;
   price: number;
   stock: number;
+  /** Pieces per strip; the cart expands `stripCount * unitsPerStrip`. */
+  unitsPerStrip?: number;
   requiresPrescription: boolean;
   description?: string;
   image?: string;

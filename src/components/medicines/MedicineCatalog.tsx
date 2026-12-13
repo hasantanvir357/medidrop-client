@@ -198,15 +198,7 @@ export default function MedicineCatalog() {
 
   return (
     <main className="relative mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Full-bleed pharmacy backdrop: soft sky→mint gradient + dot grid */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-linear-to-b from-sky-100 via-white to-emerald-50/70"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(circle_at_1px_1px,rgba(15,118,110,0.13)_1px,transparent_0)] bg-size-[22px_22px] mask-[linear-gradient(to_bottom,black,transparent)]"
-      />
+      {/* Soft ice-blue → mint surface comes from the global <PageBackdrop />. */}
       <header className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">
           Medicine Catalog

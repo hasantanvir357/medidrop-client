@@ -4,15 +4,16 @@ type SectionProps = {
   /** Anchor id, e.g. `contact` so `/​#contact` links scroll here. */
   id?: string;
   children: ReactNode;
-  /** Background tone: white (default), muted slate or soft sky. */
+  /** Background tone: white (default), soft ice/mint wash or sky gradient. */
   tone?: 'white' | 'muted' | 'sky';
   className?: string;
 };
 
+/** Background tones: white cards, soft ice→mint wash, sky/mint gradient. */
 const TONES: Record<NonNullable<SectionProps['tone']>, string> = {
   white: 'bg-white',
-  muted: 'bg-slate-50',
-  sky: 'bg-sky-50/60',
+  muted: 'bg-linear-to-b from-[#eef8fd] via-white to-[#f4fbf7]',
+  sky: 'bg-linear-to-b from-sky-50 via-white to-emerald-50/70',
 };
 
 /**
