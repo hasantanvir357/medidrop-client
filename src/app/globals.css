@@ -49,24 +49,26 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Soft medical palette: cool ice-blue surface, white elevated cards,
+     crisp blue primary, mint-tinted secondaries (reference design). */
+  --background: oklch(0.982 0.008 214);
+  --foreground: oklch(0.22 0.02 240);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: oklch(0.545 0.155 242);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
+  --secondary: oklch(0.968 0.01 214);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --muted: oklch(0.968 0.011 214);
+  --muted-foreground: oklch(0.52 0.02 240);
+  --accent: oklch(0.962 0.016 190);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: oklch(0.928 0.011 214);
+  --input: oklch(0.928 0.011 214);
+  --ring: oklch(0.72 0.09 238);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -127,4 +129,28 @@
   html {
     @apply font-sans;
   }
+}
+
+/*
+ * Soft medical page backdrop — cool ice-blue → white → mint wash with a
+ * fading dot grid. Rendered once, behind every route, by `<PageBackdrop />`.
+ */
+.page-backdrop {
+  background-image:
+    radial-gradient(58rem 30rem at 6% -12%, rgba(186, 230, 245, 0.8), transparent 62%),
+    radial-gradient(50rem 28rem at 98% -8%, rgba(199, 244, 222, 0.75), transparent 62%),
+    radial-gradient(46rem 26rem at 50% 106%, rgba(207, 240, 250, 0.7), transparent 65%),
+    linear-gradient(180deg, #eff8fd 0%, #ffffff 44%, #f4fbf7 100%);
+}
+
+.page-backdrop-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgba(13, 148, 166, 0.16) 1px, transparent 0);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 92%);
+  mask-image: linear-gradient(to bottom, black 0%, transparent 92%);
+}
+
+/* Small mint/sky triangle confetti, echoing the reference design. */
+.page-backdrop-triangle {
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
 }

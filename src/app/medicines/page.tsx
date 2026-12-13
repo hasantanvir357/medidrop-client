@@ -1,12 +1,28 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, Suspense } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Search, Pill, ShoppingCart, ShieldAlert, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiRequest } from '@/lib/api';
 import { requireLoginWithToast } from '@/lib/authGuard';
-import CartDrawer, { type CartItem } from '@/components/cart/CartDrawer';
+import CartDrawer from '@/components/cart/CartDrawer';
+import SearchSuggestions from '@/components/medicines/SearchSuggestions';
+import { buildMedicineSuggestions } from '@/lib/medicineSearch';
+import {
+  addMedicineToCart,
+  canSellStrip,
+  cartTotal,
+  cartUnits,
+  convertItemMode,
+  decreaseItem,
+  increaseItem,
+  itemLabel,
+  itemUnits,
+  unitsPerStrip,
+  type CartItem,
+  type CartMode,
+} from '@/lib/cart';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +39,8 @@ interface Medicine {
   strength?: string;
   price: number;
   stock: number;
+  /** Pieces per strip; falls back to 10 when the backend omits it. */
+  unitsPerStrip?: number;
   requiresPrescription?: boolean;
   description?: string;
 }
@@ -119,11 +137,17 @@ function extractMedicines(payload: unknown): Medicine[] {
 
 function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
   const router = useRouter();
+  const searchWrapRef = useRef<HTMLDivElement>(null);
 
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedSeverity, setSelectedSeverity] = useState<string>('All');
   const [medicines, setMedicines] = useState<Medicine[]>([]);
+  /** Complete catalog — feeds the typeahead with matches + same generics. */
+  const [catalog, setCatalog] = useState<Medicine[]>([]);
+  const [searchFocused, setSearchFocused] = useState(false);
+  /** Per-medicine add mode (`strip` by default), remembered while browsing. */
+  const [purchaseModes, setPurchaseModes] = useState<Record<string, CartMode>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -168,51 +192,128 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
     return () => window.clearTimeout(timeoutId);
   }, [fetchMedicines]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  // One-time full-catalog fetch: the typeahead must see every medicine so it
+  // can offer সমগোত্রীয় ওষুধ (same generic) alternatives, not just matches.
+  useEffect(() => {
+    let active = true;
+
+    apiRequest<Medicine[]>('/api/medicines')
+      .then((data) => {
+        if (active) setCatalog(extractMedicines(data));
+      })
+      .catch(() => {
+        if (active) setCatalog([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Dismiss the suggestion dropdown on any click outside the search field.
+  useEffect(() => {
+    if (!searchFocused) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!searchWrapRef.current?.contains(event.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [searchFocused]);
+
+  const trimmedSearch = searchTerm.trim();
+  const suggestions = useMemo(
+    () => buildMedicineSuggestions(trimmedSearch, catalog),
+    [trimmedSearch, catalog]
+  );
+  const suggestionsOpen =
+    searchFocused && trimmedSearch.length > 0 && suggestions.length > 0;
+
+  const submitSearch = () => {
+    setSearchFocused(false);
     const trimmed = searchTerm.trim();
     router.push(trimmed ? `/medicines?search=${encodeURIComponent(trimmed)}` : '/medicines');
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitSearch();
   };
 
   const handleReset = () => {
     setSearchTerm('');
     setSelectedCategory('All');
     setSelectedSeverity('All');
+    setSearchFocused(false);
     router.push('/medicines');
   };
 
-  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  /** Picks a suggestion: fills the box and runs a normal catalog search. */
+  const handleSelectSuggestion = (medicine: Medicine) => {
+    setSearchTerm(medicine.name);
+    setSearchFocused(false);
+    router.push(`/medicines?search=${encodeURIComponent(medicine.name)}`);
+  };
 
-  const handleAddToCart = (medicine: Medicine) => {
-    if (medicine.stock <= 0) return;
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.medicine._id === medicine._id);
-      if (existing) {
-        const nextQuantity = Math.min(existing.quantity + 1, medicine.stock);
-        if (nextQuantity === existing.quantity) return prev;
-        return prev.map((item) => (item.medicine._id === medicine._id ? { ...item, quantity: nextQuantity } : item));
-      }
-      return [...prev, { medicine, quantity: 1 }];
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') setSearchFocused(false);
+  };
+
+  /** Total pieces in the cart — what gets deducted from stock on order. */
+  const cartCount = cartUnits(cartItems);
+
+  /** Mode used when adding this medicine (Strip unless picked otherwise). */
+  const modeFor = (medicineId: string): CartMode => purchaseModes[medicineId] ?? 'strip';
+
+  const handleModeSelect = (medicineId: string, mode: CartMode) => {
+    setPurchaseModes((prev) => ({ ...prev, [medicineId]: mode }));
+  };
+
+  const handleAddToCart = (medicine: Medicine, mode: CartMode) => {
+    const next = addMedicineToCart(cartItems, medicine, mode);
+    if (!next) {
+      toast.error('স্টক সীমিত', {
+        description: `${medicine.name} আর যোগ করা যাচ্ছে না — পর্যাপ্ত স্টক নেই।`,
+      });
+      return;
+    }
+
+    setCartItems(next);
+    const line = next.find((item) => item.medicine._id === medicine._id);
+    toast.success(`${medicine.name} added to cart`, {
+      description: line ? itemLabel(line) : undefined,
     });
-    toast.success(`${medicine.name} added to cart`);
   };
 
   const handleIncreaseQuantity = (medicineId: string) => {
     setCartItems((prev) =>
-      prev.map((item) =>
-        item.medicine._id === medicineId
-          ? { ...item, quantity: Math.min(item.quantity + 1, item.medicine.stock) }
-          : item
-      )
+      prev.map((item) => (item.medicine._id === medicineId ? increaseItem(item) : item))
     );
   };
 
   const handleDecreaseQuantity = (medicineId: string) => {
     setCartItems((prev) =>
-      prev.map((item) =>
-        item.medicine._id === medicineId ? { ...item, quantity: Math.max(1, item.quantity - 1) } : item
-      )
+      prev.map((item) => (item.medicine._id === medicineId ? decreaseItem(item) : item))
     );
+  };
+
+  const handleModeChange = (medicineId: string, mode: CartMode) => {
+    const current = cartItems.find((item) => item.medicine._id === medicineId);
+    if (!current) return;
+
+    const converted = convertItemMode(current, mode);
+    setCartItems((prev) =>
+      prev.map((item) => (item.medicine._id === medicineId ? converted : item))
+    );
+
+    if (converted.quantity !== current.quantity) {
+      toast.info(`${current.medicine.name} → ${itemLabel(converted)}`, {
+        description: 'কার্টের পরিমাণ নতুন মোড অনুযায়ী মানানসই করা হয়েছে।',
+      });
+    }
   };
 
   const handleRemoveFromCart = (medicineId: string) => {
@@ -221,21 +322,25 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
 
   /**
    * Reflects a placed order in the visible stock: backend-returned stock
-   * wins, otherwise the sold quantities are subtracted locally.
+   * wins, otherwise the sold quantities are subtracted locally. Strips are
+   * expanded to pieces (`stripCount * unitsPerStrip`) before subtracting.
    */
   const applyOrderStock = (payload: unknown, ordered: CartItem[]) => {
     const serverStock = extractServerStock(payload);
-    const soldById = new Map(ordered.map((item) => [item.medicine._id, item.quantity]));
+    const soldById = new Map(ordered.map((item) => [item.medicine._id, itemUnits(item)]));
 
-    setMedicines((prev) =>
-      prev.map((medicine) => {
+    const applyToList = (list: Medicine[]) =>
+      list.map((medicine) => {
         const override = serverStock.get(medicine._id);
         if (override !== undefined) return { ...medicine, stock: override };
         const sold = soldById.get(medicine._id);
         if (sold) return { ...medicine, stock: Math.max(0, medicine.stock - sold) };
         return medicine;
-      })
-    );
+      });
+
+    setMedicines((prev) => applyToList(prev));
+    // Keeps the typeahead's live `Stock: X` chips in sync as well.
+    setCatalog((prev) => applyToList(prev));
   };
 
   const handlePlaceOrder = async () => {
@@ -251,15 +356,19 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
       const payload = {
         items: ordered.map((item) => ({
           medicine: item.medicine._id,
-          quantity: item.quantity,
+          // Stock is counted in pieces; strips are expanded here.
+          quantity: itemUnits(item),
           price: item.medicine.price,
+          mode: item.mode,
+          stripCount: item.mode === 'strip' ? item.quantity : undefined,
+          unitsPerStrip: unitsPerStrip(item.medicine),
         })),
       };
 
       const response = await apiRequest<unknown>('/api/orders', 'POST', payload, token);
       applyOrderStock(response, ordered);
 
-      const total = ordered.reduce((sum, item) => sum + item.medicine.price * item.quantity, 0);
+      const total = cartTotal(ordered);
       setCartItems([]);
       setCartOpen(false);
       toast.success('অর্ডার সফল হয়েছে', {
@@ -278,15 +387,6 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
 
   return (
     <main className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Full-bleed pharmacy backdrop: soft sky→mint gradient + dot grid */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-linear-to-b from-sky-100 via-white to-emerald-50/70"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(circle_at_1px_1px,rgba(15,118,110,0.13)_1px,transparent_0)] bg-size-[22px_22px] mask-[linear-gradient(to_bottom,black,transparent)]"
-      />
       {/* Header */}
       <div className="mb-8 flex flex-col gap-2">
         <div className="inline-flex w-fit items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-700">
@@ -302,19 +402,36 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
       {/* Search & Filter Panel */}
       <div className="mb-8 space-y-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-xs sm:p-5">
         <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+          <div ref={searchWrapRef} className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <Input
               type="text"
-              name="medicines-search"
+              name="medicines-page-search"
+              role="combobox"
+              aria-expanded={suggestionsOpen}
+              aria-controls="medicines-search-suggestions"
+              aria-autocomplete="list"
+              aria-label="Search medicines by name or generic"
               autoComplete="off"
               autoCorrect="off"
+              autoCapitalize="off"
               spellCheck={false}
               placeholder="Search by medicine name or generic (e.g. Napa, Sergel, Comet)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              onFocus={() => setSearchFocused(true)}
+              onKeyDown={handleSearchKeyDown}
               className="border-sky-200 pl-9 focus-visible:ring-sky-500"
             />
+            {suggestionsOpen && (
+              <SearchSuggestions
+                id="medicines-search-suggestions"
+                query={searchTerm}
+                suggestions={suggestions}
+                onSelect={handleSelectSuggestion}
+                onSeeAll={submitSearch}
+              />
+            )}
           </div>
           <Button type="submit" className="bg-sky-600 text-white hover:bg-sky-700">
             Search
@@ -323,7 +440,8 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
             type="button"
             variant="outline"
             onClick={() => setCartOpen(true)}
-            aria-label={`Open cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}
+            aria-label={`Open cart, ${cartCount} pcs available to order`}
+            title={`Cart · ${cartCount} pcs`}
             className="relative border-sky-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700"
           >
             <ShoppingCart className="h-4 w-4" />
@@ -424,6 +542,17 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {medicines.map((med) => {
             const inStock = med.stock > 0;
+            const ups = unitsPerStrip(med);
+            const mode = modeFor(med._id);
+            const stripAvailable = canSellStrip(med);
+            const canAdd = mode === 'strip' ? stripAvailable : inStock;
+            const addLabel = !canAdd
+              ? mode === 'strip' && inStock
+                ? `Need ${ups} pcs for one strip`
+                : 'Out of Stock'
+              : mode === 'strip'
+                ? `Add 1 Strip (${ups} pcs)`
+                : 'Add 1 pcs';
             return (
               <Card
                 key={med._id}
@@ -475,18 +604,57 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
                   )}
                 </CardContent>
 
-                <CardFooter className="flex items-center justify-between border-t border-slate-100 pt-4">
-                  <div>
-                    <span className="block text-xs text-slate-500">Unit Price</span>
-                    <span className="text-xl font-bold text-emerald-700">৳{med.price}</span>
+                <CardFooter className="flex flex-col gap-3 border-t border-slate-100 pt-4">
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      <span className="block text-xs text-slate-500">Unit Price</span>
+                      <span className="text-xl font-bold text-emerald-700">৳{med.price}</span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label={`Purchase mode for ${med.name}`}
+                      className="inline-flex rounded-lg border border-sky-200 bg-sky-50/60 p-0.5"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={mode === 'strip'}
+                        onClick={() => handleModeSelect(med._id, 'strip')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                          mode === 'strip'
+                            ? 'bg-white text-sky-700 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                      >
+                        Strip
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={mode === 'quantity'}
+                        onClick={() => handleModeSelect(med._id, 'quantity')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                          mode === 'quantity'
+                            ? 'bg-white text-sky-700 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                      >
+                        Quantity
+                      </button>
+                    </div>
                   </div>
+
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    {mode === 'strip'
+                      ? `1 Strip = ${ups} pcs · ordering deducts stripCount × ${ups} pcs from stock`
+                      : 'Sold by the piece (1, 2, 3 … pcs) · exact pcs deducted from stock'}
+                  </p>
+
                   <Button
-                    disabled={!inStock}
-                    onClick={() => handleAddToCart(med)}
-                    className="gap-1.5 bg-sky-600 text-white hover:bg-sky-700"
+                    disabled={!canAdd}
+                    onClick={() => handleAddToCart(med, mode)}
+                    className="w-full gap-1.5 bg-sky-600 text-white hover:bg-sky-700"
                   >
                     <ShoppingCart className="h-4 w-4" />
-                    <span>{inStock ? 'Add to Cart' : 'Out of Stock'}</span>
+                    <span>{addLabel}</span>
                   </Button>
                 </CardFooter>
               </Card>
@@ -502,6 +670,7 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
         onClose={() => setCartOpen(false)}
         onIncrease={handleIncreaseQuantity}
         onDecrease={handleDecreaseQuantity}
+        onModeChange={handleModeChange}
         onRemove={handleRemoveFromCart}
         onPlaceOrder={() => void handlePlaceOrder()}
       />
