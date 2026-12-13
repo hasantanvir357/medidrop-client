@@ -2,9 +2,11 @@
 
 import React, { useEffect, useState, useCallback, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Search, Pill, ShoppingBag, ShieldAlert, Loader2 } from 'lucide-react';
+import { Search, Pill, ShoppingCart, ShieldAlert, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiRequest } from '@/lib/api';
+import { requireLoginWithToast } from '@/lib/authGuard';
+import CartDrawer, { type CartItem } from '@/components/cart/CartDrawer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -57,6 +59,52 @@ function getSeverityBadgeClass(severity?: string) {
   }
 }
 
+/**
+ * Collects `{ medicineId: stock }` overrides from an order response, so the
+ * list can show backend-returned stock verbatim. Accepts `medicines`,
+ * `updatedStock` or `stock` — as an array of entries or a plain id→stock
+ * map — either at the top level or nested under `data`.
+ */
+function extractServerStock(payload: unknown): Map<string, number> {
+  const stockById = new Map<string, number>();
+  if (!payload || typeof payload !== 'object') return stockById;
+
+  const record = payload as Record<string, unknown>;
+  const containers: unknown[] = [record.medicines, record.updatedStock, record.stock];
+  const nested = record.data;
+  if (nested && typeof nested === 'object') {
+    const nestedRecord = nested as Record<string, unknown>;
+    containers.push(nestedRecord.medicines, nestedRecord.updatedStock, nestedRecord.stock);
+  }
+
+  const readId = (entry: Record<string, unknown>): string | null => {
+    for (const key of ['_id', 'id', 'medicine', 'medicineId'] as const) {
+      const value = entry[key];
+      if (typeof value === 'string') return value;
+    }
+    return null;
+  };
+
+  for (const container of containers) {
+    if (Array.isArray(container)) {
+      for (const entry of container) {
+        if (!entry || typeof entry !== 'object') continue;
+        const item = entry as Record<string, unknown>;
+        const id = readId(item);
+        if (id && typeof item.stock === 'number') {
+          stockById.set(id, item.stock);
+        }
+      }
+    } else if (container && typeof container === 'object') {
+      for (const [id, value] of Object.entries(container)) {
+        if (typeof value === 'number') stockById.set(id, value);
+      }
+    }
+  }
+
+  return stockById;
+}
+
 function extractMedicines(payload: unknown): Medicine[] {
   if (Array.isArray(payload)) {
     return payload as Medicine[];
@@ -78,6 +126,9 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [placingOrder, setPlacingOrder] = useState(false);
 
   const fetchMedicines = useCallback(async () => {
     setLoading(true);
@@ -109,9 +160,10 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
   }, [searchTerm, selectedCategory, selectedSeverity]);
 
   useEffect(() => {
+    // Debounced so each keystroke doesn't fire its own request.
     const timeoutId = window.setTimeout(() => {
       void fetchMedicines();
-    }, 0);
+    }, 300);
 
     return () => window.clearTimeout(timeoutId);
   }, [fetchMedicines]);
@@ -129,16 +181,116 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
     router.push('/medicines');
   };
 
-  const handleAddToOrder = (medicine: Medicine) => {
-    toast.success(`${medicine.name} selected for order`, {
-      description: `Price: ৳${medicine.price} — Order & checkout step coming next.`,
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  const handleAddToCart = (medicine: Medicine) => {
+    if (medicine.stock <= 0) return;
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.medicine._id === medicine._id);
+      if (existing) {
+        const nextQuantity = Math.min(existing.quantity + 1, medicine.stock);
+        if (nextQuantity === existing.quantity) return prev;
+        return prev.map((item) =>
+          item.medicine._id === medicine._id ? { ...item, quantity: nextQuantity } : item
+        );
+      }
+      return [...prev, { medicine, quantity: 1 }];
     });
+    toast.success(`${medicine.name} added to cart`);
+  };
+
+  const handleIncreaseQuantity = (medicineId: string) => {
+    setCartItems((prev) =>
+      prev.map((item) =>
+        item.medicine._id === medicineId
+          ? { ...item, quantity: Math.min(item.quantity + 1, item.medicine.stock) }
+          : item
+      )
+    );
+  };
+
+  const handleDecreaseQuantity = (medicineId: string) => {
+    setCartItems((prev) =>
+      prev.map((item) =>
+        item.medicine._id === medicineId
+          ? { ...item, quantity: Math.max(1, item.quantity - 1) }
+          : item
+      )
+    );
+  };
+
+  const handleRemoveFromCart = (medicineId: string) => {
+    setCartItems((prev) => prev.filter((item) => item.medicine._id !== medicineId));
+  };
+
+  /**
+   * Reflects a placed order in the visible stock: backend-returned stock
+   * wins, otherwise the sold quantities are subtracted locally.
+   */
+  const applyOrderStock = (payload: unknown, ordered: CartItem[]) => {
+    const serverStock = extractServerStock(payload);
+    const soldById = new Map(ordered.map((item) => [item.medicine._id, item.quantity]));
+
+    setMedicines((prev) =>
+      prev.map((medicine) => {
+        const override = serverStock.get(medicine._id);
+        if (override !== undefined) return { ...medicine, stock: override };
+        const sold = soldById.get(medicine._id);
+        if (sold) return { ...medicine, stock: Math.max(0, medicine.stock - sold) };
+        return medicine;
+      })
+    );
+  };
+
+  const handlePlaceOrder = async () => {
+    if (cartItems.length === 0 || placingOrder) return;
+
+    setPlacingOrder(true);
+    try {
+      const user = await requireLoginWithToast(router, '/medicines');
+      if (!user) return;
+
+      const ordered = cartItems;
+      const token = window.localStorage.getItem('token') ?? undefined;
+      const payload = {
+        items: ordered.map((item) => ({
+          medicine: item.medicine._id,
+          quantity: item.quantity,
+          price: item.medicine.price,
+        })),
+      };
+
+      const response = await apiRequest<unknown>('/api/orders', 'POST', payload, token);
+      applyOrderStock(response, ordered);
+
+      const total = ordered.reduce((sum, item) => sum + item.medicine.price * item.quantity, 0);
+      setCartItems([]);
+      setCartOpen(false);
+      toast.success('অর্ডার সফল হয়েছে', {
+        description: `মোট ৳${total.toFixed(2)} — আমাদের প্রতিনিধি শীঘ্রই আপনার সাথে যোগাযোগ করবেন।`,
+      });
+    } catch (err) {
+      toast.error('Could not place order', {
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setPlacingOrder(false);
+    }
   };
 
   const hasActiveFilters = Boolean(searchTerm.trim()) || selectedCategory !== 'All' || selectedSeverity !== 'All';
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <main className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      {/* Full-bleed pharmacy backdrop: soft sky→mint gradient + dot grid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-sky-100 via-white to-emerald-50/70"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(circle_at_1px_1px,rgba(15,118,110,0.13)_1px,transparent_0)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+      />
       {/* Header */}
       <div className="mb-8 flex flex-col gap-2">
         <div className="inline-flex w-fit items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-700">
@@ -158,6 +310,10 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
             <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <Input
               type="text"
+              name="medicines-search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="Search by medicine name or generic (e.g. Napa, Sergel, Comet)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -166,6 +322,21 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
           </div>
           <Button type="submit" className="bg-sky-600 text-white hover:bg-sky-700">
             Search
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setCartOpen(true)}
+            aria-label={`Open cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}
+            className="relative border-sky-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            <span>Cart</span>
+            {cartCount > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-bold leading-none text-white">
+                {cartCount}
+              </span>
+            )}
           </Button>
           {hasActiveFilters && (
             <Button type="button" variant="outline" onClick={handleReset}>
@@ -260,7 +431,7 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
             return (
               <Card
                 key={med._id}
-                className="flex flex-col justify-between border-sky-100 bg-white shadow-2xs transition hover:border-sky-300 hover:shadow-md"
+                className="flex flex-col justify-between border-sky-200 bg-white shadow-2xs transition hover:border-sky-300 hover:shadow-md"
               >
                 <CardHeader className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -315,11 +486,11 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
                   </div>
                   <Button
                     disabled={!inStock}
-                    onClick={() => handleAddToOrder(med)}
+                    onClick={() => handleAddToCart(med)}
                     className="gap-1.5 bg-sky-600 text-white hover:bg-sky-700"
                   >
-                    <ShoppingBag className="h-4 w-4" />
-                    <span>Add to Order</span>
+                    <ShoppingCart className="h-4 w-4" />
+                    <span>{inStock ? 'Add to Cart' : 'Out of Stock'}</span>
                   </Button>
                 </CardFooter>
               </Card>
@@ -327,6 +498,17 @@ function MedicinesCatalogInner({ initialSearch }: { initialSearch: string }) {
           })}
         </div>
       )}
+
+      <CartDrawer
+        open={cartOpen}
+        items={cartItems}
+        placingOrder={placingOrder}
+        onClose={() => setCartOpen(false)}
+        onIncrease={handleIncreaseQuantity}
+        onDecrease={handleDecreaseQuantity}
+        onRemove={handleRemoveFromCart}
+        onPlaceOrder={() => void handlePlaceOrder()}
+      />
     </main>
   );
 }

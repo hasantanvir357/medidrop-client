@@ -197,7 +197,16 @@ export default function MedicineCatalog() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <main className="relative mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      {/* Full-bleed pharmacy backdrop: soft sky→mint gradient + dot grid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-sky-100 via-white to-emerald-50/70"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(circle_at_1px_1px,rgba(15,118,110,0.13)_1px,transparent_0)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+      />
       <header className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">
           Medicine Catalog
@@ -211,7 +220,11 @@ export default function MedicineCatalog() {
       <form role="search" onSubmit={handleSubmit} className="relative mb-5 max-w-xl">
         <Input
           type="text"
+          name="catalog-medicine-search"
           aria-label="Search medicines"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
           placeholder="Search by medicine or generic name (e.g. Napa, Paracetamol)..."
           value={inputValue}
           onChange={(event) => setInputValue(event.target.value)}

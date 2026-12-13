@@ -9,6 +9,11 @@ type MedicineSearchProps = {
   onQueryChange: (value: string) => void;
   /** Called with the trimmed query after a successful submit. */
   onSubmit: (query: string) => void;
+  /**
+   * Unique input name per instance, so the browser never mixes up (or
+   * suggests) previously typed searches between the desktop and mobile bars.
+   */
+  name?: string;
   placeholder?: string;
   className?: string;
 };
@@ -21,6 +26,7 @@ export default function MedicineSearch({
   query,
   onQueryChange,
   onSubmit,
+  name = 'navbar-medicine-search',
   placeholder = 'Search medicines (e.g. Napa, Sergel)...',
   className = '',
 }: MedicineSearchProps) {
@@ -38,7 +44,11 @@ export default function MedicineSearch({
     >
       <Input
         type="text"
+        name={name}
         aria-label="Search medicines"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         placeholder={placeholder}
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}

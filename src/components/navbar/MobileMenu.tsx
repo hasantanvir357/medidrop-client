@@ -48,6 +48,7 @@ export default function MobileMenu({
           query={query}
           onQueryChange={onQueryChange}
           onSubmit={handleSearch}
+          name="mobile-medicine-search"
           placeholder="Search medicines..."
           className="flex w-full border-sky-200"
         />
