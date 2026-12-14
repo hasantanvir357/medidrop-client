@@ -1,16 +1,149 @@
-import type { Metadata } from 'next';
-import ComingSoon from '@/components/ComingSoon';
+'use client';
 
-export const metadata: Metadata = {
-  title: 'Sign In — MediDrop',
-  description: 'Sign in to your MediDrop account.',
-};
+import React, { useState, Suspense } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
+import { signIn } from '@/lib/auth-client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+function LoginFormInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectPath = searchParams.get('redirect') || '/dashboard';
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) {
+      toast.error('ইমেইল এবং পাসওয়ার্ড দিন');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error } = await signIn.email({
+        email: email.trim(),
+        password,
+        callbackURL: redirectPath,
+      });
+
+      if (error) {
+        toast.error(error.message || 'লগইন ব্যর্থ হয়েছে');
+        return;
+      }
+
+      toast.success('সফলভাবে লগইন হয়েছে');
+      router.push(redirectPath);
+      router.refresh();
+    } catch {
+      toast.error('লগইন করার সময় সমস্যা হয়েছে');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setGoogleLoading(true);
+    try {
+      const { error } = await signIn.social({
+        provider: 'google',
+        callbackURL: `${window.location.origin}${redirectPath}`,
+      });
+
+      if (error) {
+        toast.error(error.message || 'Google লগইন চালু করা যায়নি');
+        setGoogleLoading(false);
+      }
+    } catch {
+      toast.error('Google লগইনে সমস্যা হয়েছে');
+      setGoogleLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-[80vh] items-center justify-center bg-linear-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 px-4 py-12">
+      <Card className="w-full max-w-md border-sky-100 bg-white shadow-sm">
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-2xl font-bold text-slate-900">MediDrop Sign In</CardTitle>
+          <p className="text-xs text-slate-500">
+            অর্ডার, অ্যাপয়েন্টমেন্ট বা ড্যাশবোর্ডে যেতে আপনার অ্যাকাউন্টে লগইন করুন।
+          </p>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          <form onSubmit={handleEmailLogin} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
+              <Input
+                type="email"
+                required
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
+              <Input
+                type="password"
+                required
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                কমপক্ষে ৬ অক্ষর, অন্তত ১টি বড় হাতের অক্ষর (A-Z) ও ১টি সংখ্যা (0-9) আবশ্যক।
+              </p>
+            </div>
+
+            <Button type="submit" disabled={loading} className="w-full bg-sky-600 text-white hover:bg-sky-700">
+              {loading ? 'Signing in...' : 'Sign In'}
+            </Button>
+          </form>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-slate-200" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-white px-2 text-slate-400">or</span>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            disabled={googleLoading}
+            onClick={() => void handleGoogleLogin()}
+            className="w-full border-sky-200 text-slate-800 hover:bg-sky-50"
+          >
+            {googleLoading ? 'Connecting Google...' : 'Continue with Google'}
+          </Button>
+
+          <p className="pt-2 text-center text-xs text-slate-600">
+            অ্যাকাউন্ট নেই?{' '}
+            <Link href="/register" className="font-semibold text-sky-700 hover:underline">
+              Sign Up করুন
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   return (
-    <ComingSoon
-      title="Sign In"
-      description="Account authentication with JWT is not wired up yet. The full sign-in flow will live on this page."
-    />
+    <Suspense fallback={<div className="py-20 text-center text-sm">Loading...</div>}>
+      <LoginFormInner />
+    </Suspense>
   );
 }
