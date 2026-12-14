@@ -125,8 +125,6 @@ export default function MedicineCatalog() {
     return () => clearTimeout(timer);
   }, [inputValue, urlSearch, updateParams]);
 
-  // Fetch medicines whenever any active filter changes. Loading is derived
-  // above, so setState only happens in the async response callbacks.
   useEffect(() => {
     const requestId = ++requestIdRef.current;
     const key = buildRequestKey(urlSearch, urlCategory, urlSeverity, retryKey);
