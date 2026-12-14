@@ -60,11 +60,6 @@ function CatalogSkeleton() {
   );
 }
 
-/**
- * The `/medicines` catalog: reads `search`, `category` and `severity` from
- * the URL (kept in sync with the navbar search bar), fetches matching
- * medicines from `GET /api/medicines` and renders the result grid.
- */
 export default function MedicineCatalog() {
   const router = useRouter();
   const pathname = usePathname();
