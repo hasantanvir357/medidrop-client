@@ -1,44 +1,46 @@
-"use client";
+'use client';
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
-import {
-  getDashboardPathByRole,
-  requireLoginWithToast,
-} from "@/lib/authGuard";
+import React, { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
+import { useSession } from '@/lib/auth-client';
 
-export default function DashboardEntryPage() {
+interface SessionUser {
+  id: string;
+  name?: string;
+  email?: string;
+  role?: string;
+}
+
+export default function DashboardRedirectPage() {
   const router = useRouter();
-  const [checking, setChecking] = useState(true);
+  const { data: session, isPending } = useSession();
 
   useEffect(() => {
-    let active = true;
+    if (isPending) return;
 
-    async function redirectByRole() {
-      const user = await requireLoginWithToast(router, "/dashboard");
-      if (!active) return;
-
-      if (!user) {
-        setChecking(false);
-        return;
-      }
-
-      router.replace(getDashboardPathByRole(user.role));
+    if (!session || !session.user) {
+      router.replace('/login?redirect=/dashboard');
+      return;
     }
 
-    void redirectByRole();
-    return () => {
-      active = false;
-    };
-  }, [router]);
+    const user = session.user as SessionUser;
+    const role =
+      user.role === 'admin' ? 'admin' : user.role === 'vendor' || user.role === 'moderator' ? 'vendor' : 'customer';
 
-  if (!checking) return null;
+    if (role === 'admin') {
+      router.replace('/dashboard/admin');
+    } else if (role === 'vendor') {
+      router.replace('/dashboard/vendor');
+    } else {
+      router.replace('/dashboard/customer');
+    }
+  }, [session, isPending, router]);
 
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-slate-600">
-      <Loader2 className="h-8 w-8 animate-spin text-sky-600" />
-      <p className="text-sm">আপনার ড্যাশবোর্ড যাচাই করা হচ্ছে...</p>
+    <div className="flex min-h-[70vh] flex-col items-center justify-center bg-linear-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 text-slate-600">
+      <Loader2 className="mb-3 h-8 w-8 animate-spin text-sky-600" />
+      <p className="text-sm font-medium">আপনার ড্যাশবোর্ড লোড হচ্ছে...</p>
     </div>
   );
 }
