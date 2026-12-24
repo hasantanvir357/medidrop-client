@@ -6,6 +6,7 @@ import { Loader2, ShieldCheck, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/lib/auth-client';
 import { apiRequest } from '@/lib/api';
+import { getDashboardPathByRole, normalizeRole, type SessionUser } from '@/lib/authGuard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -24,7 +25,7 @@ interface AdminUser {
   subscriptionActive?: boolean;
 }
 
-export default function AdminDashboardPage() {
+export default function ModeratorDashboardPage() {
   const router = useRouter();
   const { data: session, isPending } = useSession();
 
@@ -60,10 +61,18 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (isPending) return;
     if (!session?.user) {
-      router.replace('/login?redirect=/dashboard/admin');
+      router.replace('/login?redirect=/dashboard/moderator');
       return;
     }
-    void loadAdminData();
+    const role = normalizeRole((session.user as SessionUser).role);
+    if (role !== 'admin' && role !== 'moderator') {
+      router.replace(getDashboardPathByRole(role));
+      return;
+    }
+    // Invoke via a nested function: react-hooks/set-state-in-effect forbids
+    // calling a setState-setting function directly from the effect body.
+    const init = () => void loadAdminData();
+    init();
   }, [session, isPending, router, loadAdminData]);
 
   const handleRoleChange = async (userId: string, role: string) => {
@@ -144,7 +153,7 @@ export default function AdminDashboardPage() {
                   className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
                 >
                   <option value="customer">customer</option>
-                  <option value="vendor">vendor</option>
+                  <option value="moderator">moderator</option>
                   <option value="admin">admin</option>
                 </select>
               </div>

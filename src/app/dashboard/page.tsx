@@ -4,13 +4,7 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useSession } from '@/lib/auth-client';
-
-interface SessionUser {
-  id: string;
-  name?: string;
-  email?: string;
-  role?: string;
-}
+import { getDashboardPathByRole, type SessionUser } from '@/lib/authGuard';
 
 export default function DashboardRedirectPage() {
   const router = useRouter();
@@ -25,16 +19,7 @@ export default function DashboardRedirectPage() {
     }
 
     const user = session.user as SessionUser;
-    const role =
-      user.role === 'admin' ? 'admin' : user.role === 'vendor' || user.role === 'moderator' ? 'vendor' : 'customer';
-
-    if (role === 'admin') {
-      router.replace('/dashboard/admin');
-    } else if (role === 'vendor') {
-      router.replace('/dashboard/vendor');
-    } else {
-      router.replace('/dashboard/customer');
-    }
+    router.replace(getDashboardPathByRole(user.role));
   }, [session, isPending, router]);
 
   return (

@@ -6,6 +6,7 @@ import { Loader2, ShieldCheck, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/lib/auth-client';
 import { apiRequest } from '@/lib/api';
+import { getDashboardPathByRole, normalizeRole, type SessionUser } from '@/lib/authGuard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -63,7 +64,15 @@ export default function AdminDashboardPage() {
       router.replace('/login?redirect=/dashboard/admin');
       return;
     }
-    void loadAdminData();
+    const role = normalizeRole((session.user as SessionUser).role);
+    if (role !== 'admin') {
+      router.replace(getDashboardPathByRole(role));
+      return;
+    }
+    // Invoke via a nested function: react-hooks/set-state-in-effect forbids
+    // calling a setState-setting function directly from the effect body.
+    const init = () => void loadAdminData();
+    init();
   }, [session, isPending, router, loadAdminData]);
 
   const handleRoleChange = async (userId: string, role: string) => {

@@ -94,7 +94,7 @@ export default function CustomerDashboardPage() {
   useEffect(() => {
     if (isPending) return;
     if (!session || !session.user) {
-      router.replace('/login?redirect=/dashboard/customer');
+      router.replace('/login?redirect=/dashboard/user');
       return;
     }
     // Invoke via a nested function: react-hooks/set-state-in-effect forbids
@@ -160,7 +160,7 @@ export default function CustomerDashboardPage() {
 
   if (isPending || loading) {
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center bg-gradient-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 text-slate-600">
+      <div className="flex min-h-[70vh] flex-col items-center justify-center bg-linear-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 text-slate-600">
         <Loader2 className="mb-3 h-8 w-8 animate-spin text-sky-600" />
         <p className="text-sm">কাস্টমার ড্যাশবোর্ড লোড হচ্ছে...</p>
       </div>
@@ -168,7 +168,7 @@ export default function CustomerDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 py-10">
+    <div className="min-h-screen bg-linear-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 py-10">
       <main className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-sky-100 bg-white/95 p-5 shadow-2xs sm:flex-row sm:items-center">
