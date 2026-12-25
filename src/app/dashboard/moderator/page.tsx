@@ -1,58 +1,82 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { Loader2, ShieldCheck, TrendingUp } from 'lucide-react';
-import { toast } from 'sonner';
-import { useSession } from '@/lib/auth-client';
-import { apiRequest } from '@/lib/api';
-import { getDashboardPathByRole, normalizeRole, type SessionUser } from '@/lib/authGuard';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import React, { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, PlusCircle, Package, Boxes, Crown } from "lucide-react";
+import { toast } from "sonner";
+import { useSession } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-
-interface ProfitTotals {
-  totalOrders: number;
-  totalRevenue: number;
-  totalProfit: number;
+interface VendorMedicine {
+  _id: string;
+  name: string;
+  genericName: string;
+  category: string;
+  price: number;
+  stripPrice: number;
+  unitsPerStrip: number;
+  stock: number;
 }
 
-interface AdminUser {
+interface VendorOrder {
   _id: string;
-  name?: string;
-  email: string;
-  role?: string;
-  subscriptionActive?: boolean;
+  customerEmail: string;
+  totalAmount: number;
+  status: string;
+  paymentMethod: string;
+}
+
+interface VendorMedicinesResponse {
+  medicines?: VendorMedicine[];
+  count?: number;
+  freeLimit?: number;
+  hasSubscription?: boolean;
+}
+
+interface VendorOrdersResponse {
+  orders?: VendorOrder[];
 }
 
 export default function ModeratorDashboardPage() {
   const router = useRouter();
   const { data: session, isPending } = useSession();
 
-  const [totals, setTotals] = useState<ProfitTotals>({
-    totalOrders: 0,
-    totalRevenue: 0,
-    totalProfit: 0,
-  });
-  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [medicines, setMedicines] = useState<VendorMedicine[]>([]);
+  const [orders, setOrders] = useState<VendorOrder[]>([]);
+  const [count, setCount] = useState(0);
+  const [freeLimit, setFreeLimit] = useState(10);
+  const [hasSubscription, setHasSubscription] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const loadAdminData = useCallback(async () => {
+  const [name, setName] = useState("");
+  const [genericName, setGenericName] = useState("");
+  const [category, setCategory] = useState("Fever");
+  const [manufacturer, setManufacturer] = useState("Square Pharmaceuticals");
+  const [price, setPrice] = useState("");
+  const [stripPrice, setStripPrice] = useState("");
+  const [unitsPerStrip, setUnitsPerStrip] = useState("10");
+  const [stock, setStock] = useState("100");
+
+  const loadModeratorData = useCallback(async () => {
     setLoading(true);
     try {
-      const [profitRes, usersRes] = await Promise.all([
-        apiRequest('/api/orders/admin/profit-summary') as Promise<{
-          totals?: ProfitTotals;
-        }>,
-        apiRequest('/api/admin/users') as Promise<{ users?: AdminUser[] }>,
+      const [medRes, ordRes] = await Promise.all([
+        apiRequest<VendorMedicinesResponse>("/api/medicines/vendor/mine"),
+        apiRequest<VendorOrdersResponse>("/api/orders/vendor"),
       ]);
 
-      if (profitRes?.totals) {
-        setTotals(profitRes.totals);
-      }
-      setUsers(Array.isArray(usersRes?.users) ? usersRes.users : []);
+      setMedicines(Array.isArray(medRes?.medicines) ? medRes.medicines : []);
+      setCount(Number(medRes?.count ?? 0));
+      setFreeLimit(Number(medRes?.freeLimit ?? 10));
+      setHasSubscription(Boolean(medRes?.hasSubscription));
+      setOrders(Array.isArray(ordRes?.orders) ? ordRes.orders : []);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'অ্যাডমিন ডাটা লোড হয়নি');
+      toast.error(err instanceof Error ? err.message : "ড্যাশবোর্ড ডাটা লোড হয়নি");
     } finally {
       setLoading(false);
     }
@@ -61,37 +85,40 @@ export default function ModeratorDashboardPage() {
   useEffect(() => {
     if (isPending) return;
     if (!session?.user) {
-      router.replace('/login?redirect=/dashboard/moderator');
+      router.replace("/login?redirect=/dashboard/moderator");
       return;
     }
-    const role = normalizeRole((session.user as SessionUser).role);
-    if (role !== 'admin' && role !== 'moderator') {
-      router.replace(getDashboardPathByRole(role));
-      return;
-    }
-    // Invoke via a nested function: react-hooks/set-state-in-effect forbids
-    // calling a setState-setting function directly from the effect body.
-    const init = () => void loadAdminData();
-    init();
-  }, [session, isPending, router, loadAdminData]);
+    void loadModeratorData();
+  }, [session, isPending, router, loadModeratorData]);
 
-  const handleRoleChange = async (userId: string, role: string) => {
+  const handleAddMedicine = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/users/${userId}/role`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ role }),
+      await apiRequest("/api/medicines", {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          genericName: genericName.trim(),
+          category: category.trim(),
+          manufacturer: manufacturer.trim(),
+          price: Number(price),
+          stripPrice: stripPrice ? Number(stripPrice) : 0,
+          unitsPerStrip: Number(unitsPerStrip) || 10,
+          stock: Number(stock) || 0,
+        }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data?.message || 'রোল আপডেট হয়নি');
-        return;
-      }
-      toast.success(`রোল ${role} হিসেবে আপডেট হয়েছে`);
-      await loadAdminData();
-    } catch {
-      toast.error('রোল পরিবর্তনে সমস্যা হয়েছে');
+
+      toast.success("নতুন ওষুধ যোগ হয়েছে");
+      setName("");
+      setGenericName("");
+      setPrice("");
+      setStripPrice("");
+      await loadModeratorData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "ওষুধ যোগ করা যায়নি");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -103,63 +130,166 @@ export default function ModeratorDashboardPage() {
     );
   }
 
+  const limitReached = !hasSubscription && count >= freeLimit;
+
   return (
     <div className="min-h-screen bg-linear-to-br from-sky-50 via-teal-50/50 to-emerald-50/60 py-10">
       <main className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Card className="border-sky-100 bg-white">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs text-slate-500">মোট অর্ডার</CardTitle>
-            </CardHeader>
-            <CardContent className="text-2xl font-bold text-slate-900">{totals.totalOrders}</CardContent>
-          </Card>
-          <Card className="border-sky-100 bg-white">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs text-slate-500">মোট বিক্রি</CardTitle>
-            </CardHeader>
-            <CardContent className="text-2xl font-bold text-sky-700">৳{totals.totalRevenue}</CardContent>
-          </Card>
-          <Card className="border-sky-100 bg-white">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-1.5 text-xs text-slate-500">
-                <TrendingUp className="h-4 w-4 text-emerald-600" />
-                <span>লভ্যাংশ (Platform Profit)</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-2xl font-bold text-emerald-700">৳{totals.totalProfit}</CardContent>
-          </Card>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sky-100 bg-white p-5">
+          <div>
+            <Badge className="mb-1 bg-sky-50 text-sky-700 hover:bg-sky-50">
+              Moderator Dashboard
+            </Badge>
+            <h1 className="text-2xl font-bold text-slate-900">
+              ওষুধের ইনভেন্টরি ও অর্ডার
+            </h1>
+          </div>
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+            <Boxes className="h-4 w-4" />
+            <span>
+              {hasSubscription
+                ? `Subscribed • ${count} Medicines`
+                : `Free Plan: ${count} / ${freeLimit} Medicines`}
+            </span>
+          </div>
         </div>
+
+        {limitReached && (
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <div className="flex items-center gap-2">
+              <Crown className="h-5 w-5 text-amber-600" />
+              <span>
+                আপনার ফ্রি প্ল্যানের {freeLimit}টি ওষুধের লিমিট পূর্ণ হয়েছে। আরও ওষুধ যোগ করতে সাবস্ক্রিপশন প্রয়োজন।
+              </span>
+            </div>
+          </div>
+        )}
 
         <Card className="border-sky-100 bg-white">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="h-5 w-5 text-sky-600" />
-              <span>User Role Management</span>
+              <PlusCircle className="h-4 w-4 text-emerald-600" />
+              <span>নতুন ওষুধ যোগ করুন</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-sm">
-            {users.map((u) => (
-              <div
-                key={u._id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3"
+          <CardContent>
+            <form
+              onSubmit={handleAddMedicine}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              <Input
+                required
+                placeholder="ওষুধের নাম (যেমন: Napa)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Input
+                required
+                placeholder="জেনেরিক (যেমন: Paracetamol)"
+                value={genericName}
+                onChange={(e) => setGenericName(e.target.value)}
+              />
+              <Input
+                required
+                placeholder="ক্যাটাগরি"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              />
+              <Input
+                required
+                placeholder="কোম্পানি"
+                value={manufacturer}
+                onChange={(e) => setManufacturer(e.target.value)}
+              />
+              <Input
+                required
+                type="number"
+                placeholder="পিসের দাম (৳)"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="স্ট্রিপ দাম (ঐচ্ছিক)"
+                value={stripPrice}
+                onChange={(e) => setStripPrice(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="১ স্ট্রিপে পিস (১০)"
+                value={unitsPerStrip}
+                onChange={(e) => setUnitsPerStrip(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="স্টক (পিস)"
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+              />
+              <Button
+                type="submit"
+                disabled={saving || limitReached}
+                className="bg-emerald-600 text-white hover:bg-emerald-700 sm:col-span-2 lg:col-span-4"
               >
-                <div>
-                  <p className="font-semibold text-slate-900">{u.name || 'User'}</p>
-                  <p className="text-xs text-slate-500">{u.email}</p>
-                </div>
-                <select
-                  value={u.role || 'customer'}
-                  onChange={(e) => void handleRoleChange(u._id, e.target.value)}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
-                >
-                  <option value="customer">customer</option>
-                  <option value="moderator">moderator</option>
-                  <option value="admin">admin</option>
-                </select>
-              </div>
-            ))}
+                {saving ? "Saving..." : "Add Medicine"}
+              </Button>
+            </form>
           </CardContent>
         </Card>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Card className="border-sky-100 bg-white">
+            <CardHeader>
+              <CardTitle className="text-base">
+                আমার ওষুধ ({medicines.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-sm">
+              {medicines.map((m) => (
+                <div
+                  key={m._id}
+                  className="flex items-center justify-between rounded-lg border border-slate-100 p-3"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-900">{m.name}</p>
+                    <p className="text-xs text-slate-500">
+                      ৳{m.price}/pc • ৳{m.stripPrice}/strip ({m.unitsPerStrip} pcs)
+                    </p>
+                  </div>
+                  <Badge variant="outline">Stock: {m.stock}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card className="border-sky-100 bg-white">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Package className="h-4 w-4 text-sky-600" />
+                <span>আমার ওষুধে আসা অর্ডার ({orders.length})</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-sm">
+              {orders.map((o) => (
+                <div
+                  key={o._id}
+                  className="flex items-center justify-between rounded-lg border border-slate-100 p-3"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      #{o._id.slice(-6).toUpperCase()} • {o.paymentMethod}
+                    </p>
+                    <p className="text-xs text-slate-500">{o.customerEmail}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-emerald-700">৳{o.totalAmount}</p>
+                    <p className="text-xs text-slate-500">{o.status}</p>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
       </main>
     </div>
   );
