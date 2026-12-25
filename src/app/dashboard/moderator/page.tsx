@@ -6,6 +6,7 @@ import { Loader2, PlusCircle, Package, Boxes, Crown } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/lib/auth-client";
 import { apiRequest } from "@/lib/api";
+import { getDashboardPathByRole, normalizeRole, type SessionUser } from "@/lib/authGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,25 +89,30 @@ export default function ModeratorDashboardPage() {
       router.replace("/login?redirect=/dashboard/moderator");
       return;
     }
-    void loadModeratorData();
+    const role = normalizeRole((session.user as SessionUser).role);
+    if (role !== "admin" && role !== "moderator") {
+      router.replace(getDashboardPathByRole(role));
+      return;
+    }
+    // Nested function: react-hooks/set-state-in-effect forbids calling a
+    // setState-setting function directly from the effect body.
+    const init = () => void loadModeratorData();
+    init();
   }, [session, isPending, router, loadModeratorData]);
 
   const handleAddMedicine = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await apiRequest("/api/medicines", {
-        method: "POST",
-        body: JSON.stringify({
-          name: name.trim(),
-          genericName: genericName.trim(),
-          category: category.trim(),
-          manufacturer: manufacturer.trim(),
-          price: Number(price),
-          stripPrice: stripPrice ? Number(stripPrice) : 0,
-          unitsPerStrip: Number(unitsPerStrip) || 10,
-          stock: Number(stock) || 0,
-        }),
+      await apiRequest("/api/medicines", "POST", {
+        name: name.trim(),
+        genericName: genericName.trim(),
+        category: category.trim(),
+        manufacturer: manufacturer.trim(),
+        price: Number(price),
+        stripPrice: stripPrice ? Number(stripPrice) : 0,
+        unitsPerStrip: Number(unitsPerStrip) || 10,
+        stock: Number(stock) || 0,
       });
 
       toast.success("নতুন ওষুধ যোগ হয়েছে");

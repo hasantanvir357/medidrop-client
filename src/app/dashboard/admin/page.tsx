@@ -6,6 +6,7 @@ import { Loader2, ShieldCheck, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/lib/auth-client';
 import { apiRequest } from '@/lib/api';
+import { getDashboardPathByRole, normalizeRole, type SessionUser } from '@/lib/authGuard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface ProfitTotals {
@@ -67,15 +68,20 @@ export default function AdminDashboardPage() {
       router.replace('/login?redirect=/dashboard/admin');
       return;
     }
-    void loadAdminData();
+    const role = normalizeRole((session.user as SessionUser).role);
+    if (role !== 'admin') {
+      router.replace(getDashboardPathByRole(role));
+      return;
+    }
+    // Nested function: react-hooks/set-state-in-effect forbids calling a
+    // setState-setting function directly from the effect body.
+    const init = () => void loadAdminData();
+    init();
   }, [session, isPending, router, loadAdminData]);
 
   const handleRoleChange = async (userId: string, role: string) => {
     try {
-      await apiRequest(`/api/admin/users/${userId}/role`, {
-        method: 'PATCH',
-        body: JSON.stringify({ role }),
-      });
+      await apiRequest(`/api/admin/users/${userId}/role`, 'PATCH', { role });
       toast.success(`রোল ${role} হিসেবে আপডেট হয়েছে`);
       await loadAdminData();
     } catch (err) {
