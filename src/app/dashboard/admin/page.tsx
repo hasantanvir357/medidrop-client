@@ -6,10 +6,7 @@ import { Loader2, ShieldCheck, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/lib/auth-client';
 import { apiRequest } from '@/lib/api';
-import { getDashboardPathByRole, normalizeRole, type SessionUser } from '@/lib/authGuard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 interface ProfitTotals {
   totalOrders: number;
@@ -23,6 +20,14 @@ interface AdminUser {
   email: string;
   role?: string;
   subscriptionActive?: boolean;
+}
+
+interface ProfitSummaryResponse {
+  totals?: ProfitTotals;
+}
+
+interface AdminUsersResponse {
+  users?: AdminUser[];
 }
 
 export default function AdminDashboardPage() {
@@ -41,10 +46,8 @@ export default function AdminDashboardPage() {
     setLoading(true);
     try {
       const [profitRes, usersRes] = await Promise.all([
-        apiRequest('/api/orders/admin/profit-summary') as Promise<{
-          totals?: ProfitTotals;
-        }>,
-        apiRequest('/api/admin/users') as Promise<{ users?: AdminUser[] }>,
+        apiRequest<ProfitSummaryResponse>('/api/orders/admin/profit-summary'),
+        apiRequest<AdminUsersResponse>('/api/admin/users'),
       ]);
 
       if (profitRes?.totals) {
@@ -64,34 +67,19 @@ export default function AdminDashboardPage() {
       router.replace('/login?redirect=/dashboard/admin');
       return;
     }
-    const role = normalizeRole((session.user as SessionUser).role);
-    if (role !== 'admin') {
-      router.replace(getDashboardPathByRole(role));
-      return;
-    }
-    // Invoke via a nested function: react-hooks/set-state-in-effect forbids
-    // calling a setState-setting function directly from the effect body.
-    const init = () => void loadAdminData();
-    init();
+    void loadAdminData();
   }, [session, isPending, router, loadAdminData]);
 
   const handleRoleChange = async (userId: string, role: string) => {
     try {
-      const res = await fetch(`${API_BASE}/api/admin/users/${userId}/role`, {
+      await apiRequest(`/api/admin/users/${userId}/role`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ role }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data?.message || 'রোল আপডেট হয়নি');
-        return;
-      }
       toast.success(`রোল ${role} হিসেবে আপডেট হয়েছে`);
       await loadAdminData();
-    } catch {
-      toast.error('রোল পরিবর্তনে সমস্যা হয়েছে');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'রোল পরিবর্তনে সমস্যা হয়েছে');
     }
   };
 
