@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { ShoppingCart, LayoutDashboard, LogOut, Pill } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession, signOut } from '@/lib/auth-client';
-import { Button } from '@/components/ui/button';
+import { getDashboardPathByRole } from '@/lib/authGuard';
+import { Button, buttonVariants } from '@/components/ui/button';
 
 interface NavbarProps {
   cartCount?: number;
@@ -24,12 +25,7 @@ export default function Navbar({ cartCount = 0 }: NavbarProps) {
 
   const user = session?.user as SessionUser | undefined;
 
-  const dashboardHref =
-    user?.role === 'admin'
-      ? '/dashboard/admin'
-      : user?.role === 'moderator' || user?.role === 'vendor'
-        ? '/dashboard/moderator'
-        : '/dashboard/user';
+  const dashboardHref = getDashboardPathByRole(user?.role);
 
   const handleLogout = async () => {
     await signOut();
@@ -55,7 +51,7 @@ export default function Navbar({ cartCount = 0 }: NavbarProps) {
           <Link href="/consultants" className="hover:text-sky-700">
             Consultants
           </Link>
-          <Link href="/cart" className="relative inline-flex items-center gap-1 hover:text-sky-700">
+          <Link href="/medicines" className="relative inline-flex items-center gap-1 hover:text-sky-700">
             <ShoppingCart className="h-4 w-4" />
             <span>Cart</span>
             {cartCount > 0 && (
@@ -69,12 +65,13 @@ export default function Navbar({ cartCount = 0 }: NavbarProps) {
         <div className="flex items-center gap-2">
           {isPending ? null : user ? (
             <>
-              <Button asChild size="sm" variant="outline" className="border-sky-200">
-                <Link href={dashboardHref} className="gap-1.5">
-                  <LayoutDashboard className="h-4 w-4" />
-                  <span>Dashboard</span>
-                </Link>
-              </Button>
+              <Link
+                href={dashboardHref}
+                className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5 border-sky-200' })}
+              >
+                <LayoutDashboard className="h-4 w-4" />
+                <span>Dashboard</span>
+              </Link>
               <Button
                 size="sm"
                 variant="ghost"
@@ -87,12 +84,15 @@ export default function Navbar({ cartCount = 0 }: NavbarProps) {
             </>
           ) : (
             <>
-              <Button asChild size="sm" variant="ghost">
-                <Link href="/login">Sign In</Link>
-              </Button>
-              <Button asChild size="sm" className="bg-sky-600 text-white hover:bg-sky-700">
-                <Link href="/register">Sign Up</Link>
-              </Button>
+              <Link href="/login" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                Sign In
+              </Link>
+              <Link
+                href="/register"
+                className={buttonVariants({ size: 'sm', className: 'bg-sky-600 text-white hover:bg-sky-700' })}
+              >
+                Sign Up
+              </Link>
             </>
           )}
         </div>

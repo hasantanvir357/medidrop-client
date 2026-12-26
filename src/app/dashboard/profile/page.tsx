@@ -7,7 +7,7 @@ import { Loader2, UserCheck, ArrowLeft } from 'lucide-react';
 import { useSession } from '@/lib/auth-client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 interface SessionUser {
   id?: string;
@@ -56,12 +56,10 @@ export default function ProfilePage() {
               <p className="text-xs text-slate-500">Email</p>
               <p className="font-semibold text-slate-900">{user.email || '—'}</p>
             </div>
-            <Button asChild variant="outline" className="gap-1.5">
-              <Link href="/dashboard">
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back to Dashboard</span>
-              </Link>
-            </Button>
+            <Link href="/dashboard" className={buttonVariants({ variant: 'outline', className: 'gap-1.5' })}>
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to Dashboard</span>
+            </Link>
           </CardContent>
         </Card>
       </main>
