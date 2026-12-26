@@ -1,86 +1,102 @@
 'use client';
 
-import { useState } from 'react';
+import React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
-import { buildMedicineSearchUrl, type NavUser } from './navbar/nav-config';
-import BrandLogo from './navbar/BrandLogo';
-import NavLinks from './navbar/NavLinks';
-import MedicineSearch from './navbar/MedicineSearch';
-import AuthDropdown from './navbar/AuthDropdown';
-import MobileMenu from './navbar/MobileMenu';
+import { ShoppingCart, LayoutDashboard, LogOut, Pill } from 'lucide-react';
+import { toast } from 'sonner';
+import { useSession, signOut } from '@/lib/auth-client';
+import { Button } from '@/components/ui/button';
 
-/**
- * Site header: logo, links, medicine search and the auth menu.
- * All state lives here and is passed down to the small presentational pieces
- * in `src/components/navbar/`.
- */
-export default function Navbar() {
+interface NavbarProps {
+  cartCount?: number;
+}
+
+interface SessionUser {
+  name?: string;
+  email?: string;
+  role?: string;
+}
+
+export default function Navbar({ cartCount = 0 }: NavbarProps) {
   const router = useRouter();
+  const { data: session, isPending } = useSession();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const user = session?.user as SessionUser | undefined;
 
-  // Demo auth state (later replaced by a real JWT/auth lookup).
-  const [user] = useState<NavUser>(null);
+  const dashboardHref =
+    user?.role === 'admin'
+      ? '/dashboard/admin'
+      : user?.role === 'moderator' || user?.role === 'vendor'
+        ? '/dashboard/moderator'
+        : '/dashboard/user';
 
-  const handleSearch = (query: string) => {
-    if (!query.trim()) return;
-    router.push(buildMedicineSearchUrl(query));
-    setMobileMenuOpen(false);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
+  const handleLogout = async () => {
+    await signOut();
+    toast.success('লগআউট সম্পন্ন হয়েছে');
     router.push('/login');
+    router.refresh();
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-sky-100 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <BrandLogo />
+    <header className="sticky top-0 z-40 border-b border-sky-100 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex items-center gap-2 font-bold text-slate-900">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white">
+            <Pill className="h-5 w-5" />
+          </span>
+          <span>MediDrop</span>
+        </Link>
 
-        {/* Desktop links */}
-        <NavLinks className="hidden md:flex" />
+        <nav className="flex items-center gap-4 text-sm font-medium text-slate-700">
+          <Link href="/medicines" className="hover:text-sky-700">
+            Medicines
+          </Link>
+          <Link href="/consultants" className="hover:text-sky-700">
+            Consultants
+          </Link>
+          <Link href="/cart" className="relative inline-flex items-center gap-1 hover:text-sky-700">
+            <ShoppingCart className="h-4 w-4" />
+            <span>Cart</span>
+            {cartCount > 0 && (
+              <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                {cartCount}
+              </span>
+            )}
+          </Link>
+        </nav>
 
-        {/* Desktop medicine search */}
-        <MedicineSearch
-          query={searchQuery}
-          onQueryChange={setSearchQuery}
-          onSubmit={handleSearch}
-          className="hidden w-full max-w-xs lg:flex"
-        />
-
-        {/* Desktop auth menu */}
-        <div className="hidden items-center gap-2 md:flex">
-          <AuthDropdown user={user} onLogout={handleLogout} />
+        <div className="flex items-center gap-2">
+          {isPending ? null : user ? (
+            <>
+              <Button asChild size="sm" variant="outline" className="border-sky-200">
+                <Link href={dashboardHref} className="gap-1.5">
+                  <LayoutDashboard className="h-4 w-4" />
+                  <span>Dashboard</span>
+                </Link>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void handleLogout()}
+                className="gap-1.5 text-rose-700 hover:bg-rose-50"
+              >
+                <LogOut className="h-4 w-4" />
+                <span className="hidden sm:inline">Logout</span>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button asChild size="sm" variant="ghost">
+                <Link href="/login">Sign In</Link>
+              </Button>
+              <Button asChild size="sm" className="bg-sky-600 text-white hover:bg-sky-700">
+                <Link href="/register">Sign Up</Link>
+              </Button>
+            </>
+          )}
         </div>
-
-        {/* Mobile menu toggle */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((open) => !open)}
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
-          aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-          aria-expanded={mobileMenuOpen}
-        >
-          {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
       </div>
-
-      {/* Mobile drawer */}
-      <MobileMenu
-        open={mobileMenuOpen}
-        user={user}
-        query={searchQuery}
-        onQueryChange={setSearchQuery}
-        onSearch={handleSearch}
-        onLogout={() => {
-          handleLogout();
-          setMobileMenuOpen(false);
-        }}
-        onClose={() => setMobileMenuOpen(false)}
-      />
     </header>
   );
 }
