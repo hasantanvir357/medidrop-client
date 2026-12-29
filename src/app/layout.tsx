@@ -1,33 +1,27 @@
-import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
-import './globals.css';
-import { Toaster } from '@/components/ui/sonner';
+import type { Metadata } from "next";
+import { Toaster } from "sonner";
+import { CartProvider } from "@/components/CartContext";
 import Navbar from "@/components/Navbar";
-import PageBackdrop from '@/components/PageBackdrop';
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-jakarta',
-});
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: 'MediDrop — Fast & Reliable Medicine Delivery',
-  description: 'Order medicines easily with fast parcel delivery, Stripe, COD, and virtual card support.',
+  title: "MediDrop — Medicine Delivery & Consultations",
+  description: "Order medicines, manage inventory, and book consultations.",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
-    <html lang="en">
-      <body className={`${jakarta.className} antialiased`}>
-        <PageBackdrop />
-        <Navbar />
-        {children}
-        <Toaster richColors position="top-right" />
+    <html lang="bn">
+      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+        <CartProvider>
+          <Navbar />
+          {children}
+          <Toaster richColors position="top-right" />
+        </CartProvider>
       </body>
     </html>
   );
