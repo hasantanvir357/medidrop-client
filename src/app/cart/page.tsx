@@ -3,18 +3,28 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
+import { Trash2, ShoppingBag, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useCart } from '@/components/CartContext';
+import { useCart, type CartItem } from '@/components/CartContext';
 import { apiRequest } from '@/lib/api';
 import StripeCheckoutBox from '@/components/StripeCheckoutBox';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
+/** Highest quantity the line's purchase mode allows given available stock. */
+function maxQuantity(item: CartItem): number {
+  const stock = Math.max(0, Math.floor(item.stock));
+  if (item.buyMode === 'strip') {
+    const perStrip = Math.max(1, Math.floor(item.unitsPerStrip));
+    return Math.floor(stock / perStrip);
+  }
+  return stock;
+}
+
 export default function CartPage() {
   const router = useRouter();
-  const { items, subtotal, updateQuantity, removeItem, clearCart, toCheckoutPayload } = useCart();
+  const { items, subtotal, hydrated, updateQuantity, removeItem, clearCart, toCheckoutPayload } = useCart();
 
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'STRIPE'>('COD');
@@ -33,13 +43,11 @@ export default function CartPage() {
 
     setPlacingCod(true);
     try {
-      await apiRequest('/api/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          items: toCheckoutPayload(),
-          deliveryAddress: deliveryAddress.trim(),
-          paymentMethod: 'COD',
-        }),
+      // apiRequest(endpoint, method, body) — the body is the third argument.
+      await apiRequest('/api/orders', 'POST', {
+        items: toCheckoutPayload(),
+        deliveryAddress: deliveryAddress.trim(),
+        paymentMethod: 'COD',
       });
       clearCart();
       toast.success('Cash on Delivery অর্ডার সম্পন্ন হয়েছে');
@@ -63,14 +71,24 @@ export default function CartPage() {
           </Link>
         </div>
 
-        {items.length === 0 ? (
+        {!hydrated ? (
+          <Card className="border-sky-100 bg-white">
+            <CardContent className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+              <span>Loading cart...</span>
+            </CardContent>
+          </Card>
+        ) : items.length === 0 ? (
           <Card className="border-sky-100 bg-white">
             <CardContent className="space-y-4 py-12 text-center">
               <ShoppingBag className="mx-auto h-10 w-10 text-slate-400" />
               <p className="text-sm text-slate-600">আপনার কার্টে কোনো ওষুধ নেই।</p>
-              <Button asChild className="bg-sky-600 text-white hover:bg-sky-700">
-                <Link href="/medicines">Browse Medicines</Link>
-              </Button>
+              <Link
+                href="/medicines"
+                className={buttonVariants({ className: 'bg-sky-600 text-white hover:bg-sky-700' })}
+              >
+                Browse Medicines
+              </Link>
             </CardContent>
           </Card>
         ) : (
@@ -90,6 +108,8 @@ export default function CartPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        aria-label={`Decrease quantity of ${item.name}`}
+                        disabled={item.quantity <= 1}
                         onClick={() => updateQuantity(item.medicineId, item.buyMode, item.quantity - 1)}
                       >
                         -
@@ -98,6 +118,8 @@ export default function CartPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        aria-label={`Increase quantity of ${item.name}`}
+                        disabled={item.quantity >= maxQuantity(item)}
                         onClick={() => updateQuantity(item.medicineId, item.buyMode, item.quantity + 1)}
                       >
                         +
@@ -123,7 +145,7 @@ export default function CartPage() {
               <CardContent className="space-y-4">
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-600">Subtotal</span>
-                  <span className="font-bold text-emerald-700">৳{subtotal}</span>
+                  <span className="font-bold text-emerald-700">৳{subtotal.toFixed(2)}</span>
                 </div>
 
                 <div>
