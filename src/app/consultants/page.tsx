@@ -70,15 +70,12 @@ export default function ConsultantsPage() {
 
     setSubmitting(true);
     try {
-      await apiRequest('/api/appointments', {
-        method: 'POST',
-        body: JSON.stringify({
-          consultantName: consultant.name,
-          specialty: consultant.specialty,
-          appointmentDate: date,
-          fee: consultant.fee,
-          notes: notes.trim(),
-        }),
+      await apiRequest('/api/appointments', 'POST', {
+        consultantName: consultant.name,
+        specialty: consultant.specialty,
+        appointmentDate: date,
+        fee: consultant.fee,
+        notes: notes.trim(),
       });
 
       toast.success('অ্যাপয়েন্টমেন্ট সফলভাবে বুক হয়েছে');
